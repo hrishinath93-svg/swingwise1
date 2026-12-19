@@ -1,12 +1,6 @@
-import 'dart:math' show max;
-
 name: Build Android APK
 
 on: [push, workflow_dispatch]
-  workflow_dispatch:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: read
