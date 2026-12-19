@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 name: Build Android APK
 
 on: [push, workflow_dispatch]
