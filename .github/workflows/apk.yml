@@ -2,7 +2,7 @@ import 'dart:math' show max;
 
 name: Build Android APK
 
-"on":
+on: [push, workflow_dispatch]
   workflow_dispatch:
   push:
     branches:
