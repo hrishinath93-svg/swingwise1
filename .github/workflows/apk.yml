@@ -1,5 +1,3 @@
-import 'dart:math' show max;
-
 name: Build Android APK
 
 on:
@@ -8,12 +6,10 @@ on:
       - main
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Check out project
         uses: actions/checkout@v4
@@ -32,6 +28,9 @@ jobs:
 
       - name: Generate Android project files
         run: flutter create --platforms=android .
+
+      - name: Enable app internet access
+        run: python3 tool/prepare_android.py
 
       - name: Install Flutter packages
         run: flutter pub get
