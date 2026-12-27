@@ -1,52 +1,69 @@
-# SwingWise — Android-first swing research MVP
+# SwingWise
 
-An explainable stock-candidate research app for NSE and BSE equities. Import daily OHLCV CSV files to calculate candidate signals on-device. No broker, live data feed, or order placement is connected.
+## Automatic daily prices without a broker
 
-## MVP and architecture
+SwingWise can fetch daily history from the [DalalOS data API](https://dalalos.in/data-api/stock-price-data). Create a data API key at [DalalOS](https://dalalos.in/dashboard/keys). No broker app or trading account is connected. Review [current pricing](https://dalalos.in/pricing) and [usage rights](https://dalalos.in/docs/display-rights) first. The service has limited free credits and rate limits. This connection is for personal/internal research. DalalOS does not grant public price redistribution rights.
 
-- **Mobile client (Flutter):** dashboard/watchlist, explainable signal cards, risk-rule controls.
-- **Strategy domain:** demand/supply zones, EMA 20/50 trend, RSI(14), relative volume, configurable entry buffer, ATR stop, reward/risk targets. A signal is a candidate only when rules align.
-- **Market-data boundary:** `MarketDataProvider` returns normalized daily OHLCV candles. `CsvMarketDataProvider` imports CSV from the device and keeps parsed rows in memory for the current session. A future broker/provider adapter can implement the same interface.
-- **Persistence:** imported rows are session-only. Reimport the CSV after restarting the app. Saved local history can be added later.
-- **Historical validation:** Before relying on any strategy, add point-in-time constituent data, corporate-action adjustments, brokerage/taxes/slippage, out-of-sample walk-forward runs, and survivorship/look-ahead protections.
+In the app tap **Set up automatic daily prices**, enter the key and list the stocks to track. Use `NSE:RELIANCE` for an NSE symbol or `BSE:500325` for a BSE code, one per line. Tap **Save & sync**. The app requests 420 calendar days of daily history, calculates charts and levels locally, and caches the result on the device. It requests up to 25 configured stocks, not the entire exchange. BSE requests are accepted only when the provider identifies the result as BSE-sourced. A cross-listed stock may return NSE data and be rejected.
 
-## Rules (initial defaults; configurable)
+The app schedules an Android background update around 7 PM India time and checks again when opened or resumed. Android may delay or stop background work, especially after force-stop or battery restrictions. Weekends are skipped. Use **Refresh now** to retry manually. The date on each stock card is the latest candle date, which can be older on holidays or if the provider is delayed. Manual refreshes consume credits too. Old cached data is retained if a request fails and the status shows the failure. Each history request can consume credits, so a larger list may exceed the free allowance. The app does not purchase a plan.
 
-Daily bars; EMA20 above EMA50; RSI 50–70; volume at least 1.2× its 20-day average; price near a provisional demand area or breaking above recent supply; entry on the next session, not at the signal close. Initial stop uses the more conservative of the demand-zone low and 1.5× ATR below entry; targets use 2R and 3R. The settings sheet exposes entry buffer, ATR stop, targets, relative-volume threshold, and risk budget. Signals show the rules that passed/failed. These are initial research heuristics, not validated or claimed to be a “best” or profitable strategy.
+The key is entered on the device and stored using the platform secure-storage plugin. Never put it in GitHub. **Turn off** removes the saved key and cached feed data. No orders are placed.
 
-## Import market data
+## Project overview
 
-Tap the upload icon and choose a CSV file. You can import several files in one session; later rows for the same stock/date replace earlier duplicates. If the CSV has no `exchange` column, the selected NSE/BSE tab is used. Each symbol needs at least 55 daily candles before it can be analyzed. Imported rows stay on the device and are cleared when the app is closed.
+Android-first Flutter research dashboard for NSE and BSE daily equity candles. Import CSV history to explore explainable setups, inspect price charts and compare historical simulations. There is no live feed, brokerage connection or order placement.
 
-Use the included [`assets/market_data_template.csv`](assets/market_data_template.csv). Required headers are:
+## First launch
+
+The dashboard opens a **dated historical Reliance Industries (NSE) example** after loading. Its 247 daily EQ candles span 2025-12-26 to 2026-12-24 and come from the [MarketScreen historical archive](https://marketscreen.in/data/ohlcv/RELIANCE/). The archive reports raw NSE bhavcopy prices. This is a third-party historical snapshot, not a live quote or a recommendation. Check prices and corporate actions independently.
+
+Tap a stock to see its candlestick chart, labelled rupee price levels, rule checks and historical results. Tap a candle to inspect its open, high, low and close. The top-right data-source menu also offers fictional demo data. Tap the import button to switch to your own CSV. Use the NSE/BSE selector to switch exchanges. Save stocks to the watchlist using the bookmark button.
+
+Data and watchlist selections are kept for the current session only. Reimport your CSV after restarting. Prices are only as current as the last imported candle.
+
+## CSV format
+
+See [the template](assets/market_data_template.csv). Example fictional row
 
 ```csv
 exchange,symbol,name,date,open,high,low,close,volume
 NSE,EXAMPLE,Example Limited,2025-01-02,100,102,99,101,50000
 ```
 
-The sample row is fictional. Use one row per symbol per trading day, with dates in `YYYY-MM-DD` format. The importer expects this normalized format; convert exchange bhavcopy files to it before importing.
+Use one row per stock per trading day. At least 55 daily candles per stock are needed, and 250 or more are preferable for historical evaluation. Use YYYY-MM-DD dates, numeric prices in rupees and traded share volume. If exchange is omitted, the selected exchange is used. Later imports replace matching stock/date rows. Convert exchange downloads to this format first. Use consistently adjusted OHLC prices and volume where appropriate for splits and other corporate actions.
 
-## Run
+## How setups work
 
-Install Flutter (stable), then from this folder create the Android platform scaffold and run:
+- **Demand retest** looks for a confirmed pivot low followed by a rally of at least 1.5 ATR. The zone spans the pivot low to 0.5 ATR above it, provided subsequent closes have stayed above the pivot. A bullish candle must touch the zone and close above its low.
+- **Supply breakout** looks for a close above the highest high of the previous 20 sessions.
+- Both require EMA 20 above EMA 50, price above EMA 50, RSI 14 between 50 and 75, and relative volume above the configured threshold.
+- Entry is the close plus the entry buffer. The stop uses the more distant of the structure-based stop and the configured ATR distance. Targets are multiples of the entry-to-stop distance. Change the defaults in Rules.
 
-```sh
-flutter create --platforms=android .
-flutter pub get
-flutter run
-```
+Zones are estimates from price candles, not observed orders or proof of institutional demand. The chart shows the latest imported candles and the calculated levels in rupees. When checks fail, levels are illustrative and the setup is marked WAIT. A WATCH signal is a research candidate, not an instruction to buy.
 
-To produce an Android APK locally, run `flutter build apk --release` (Android SDK required). No Flutter or Android SDK was available in the authoring environment, so an APK could not be built here.
+## Historical evaluation
 
-## Build an APK on GitHub
+Open a stock to see completed simulated trades, win rate, net return in risk units (R), and maximum drawdown in R. One R is the initial entry-to-stop distance. The last 30% of candles is shown separately as a holdout. The history ranking uses average net R on that period and requires at least five completed holdout trades.
 
-The included `.github/workflows/build-apk.yml` builds on pushes to `main` and can also be started manually. Create a GitHub repository, upload the **contents** of this `swingwise` folder to the repository root (so `pubspec.yaml` and `.github/` are at the root), then open **Actions → Build Android APK → Run workflow**. When the run succeeds, open it and download the `swingwise-android-apk` artifact. Extract the downloaded ZIP to get `app-release.apk`.
+The simulation uses daily bars, next-session entry triggers, 10 basis points of fees and 5 basis points of slippage per side, a 20-session maximum hold, and assumes the stop is hit first if both stop and target fall within a candle. It excludes unfinished positions. Targets are recalculated from the simulated fill. Actual costs, gaps, taxes and intraday execution can differ substantially. The simulation uses the first target only and does not model portfolio capital, overlapping positions, liquidity limits or full corporate-action accounting.
 
-## Data adapter contract
+The holdout is a simple time split, not a guarantee of future performance. Test across market regimes and multiple stocks with point-in-time universes, realistic costs and independent walk-forward periods. Selecting the best result from many stocks can overstate performance. No strategy works in every market.
 
-Later, implement `MarketDataProvider.fetchDaily(exchange, symbol, from, to)` for a selected broker/data provider and map its response into `Candle(date, open, high, low, close, volume)`. Handle rate limits, missing bars, exchange holidays, corporate actions, timestamps, and stale-data display. Never embed API secrets in the app bundle.
+## Build an APK using GitHub
 
-## Risk and disclaimers
+1. Extract the project ZIP on your computer and open the `swingwise` folder.
+2. In your GitHub repository, upload the contents of the extracted `swingwise` folder to the repository root. The root should contain `pubspec.yaml`, `lib`, `assets` and `.github`.
+3. Commit the files to the main branch. The included `.github/workflows/build-apk.yml` builds automatically on pushes to main. If you already have another APK workflow, keep just one to avoid duplicate builds.
+4. Open **Actions**, select **Build Android APK**, and open the latest successful run. Download **swingwise-android-apk** under Artifacts and extract the ZIP to find `app-release.apk`.
+5. Transfer the APK to your Android device and open it. Android may ask you to allow installation from the app you used to open the file.
 
-Signals are research candidates, are not guaranteed, and are not personalized financial advice or a solicitation to trade. Imported data may be delayed or incomplete. Verify all data and rules independently. Validate the strategy on historical data with realistic costs before relying on it. No order placement is implemented. Trading can result in loss, including loss of capital.
+For local development, install Flutter, Python and the Android SDK, then run `flutter create --platforms=android .`, `python tool/prepare_android.py`, `flutter pub get` and `flutter run` in this folder. Build with `flutter build apk --release`.
+
+## Data integration
+
+`MarketDataProvider.fetchDaily` defines the daily-candle interface. The CSV implementation runs locally. A future provider can implement the same interface, with appropriate licensing, adjustment, freshness and rate-limit handling. Keep provider credentials on a server, never in the APK.
+
+## Disclaimer
+
+For education and research only. Signals and historical results are not guaranteed and are not personalized financial advice. Verify data and independently assess risks before any investment decision. Trading can result in loss of capital.
